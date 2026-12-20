@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('default quick meeting is bookable and additional meeting types remain available', async ({
+test('owner-created meeting type is bookable alongside the default quick meeting', async ({
   page,
 }) => {
   await page.goto('/booking');
@@ -25,7 +25,7 @@ test('default quick meeting is bookable and additional meeting types remain avai
   await expect(page.getByRole('heading', { name: 'Быстрая встреча' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Знакомство' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Выбрать время для Быстрая встреча' }).click();
+  await page.getByRole('button', { name: 'Выбрать время для Знакомство' }).click();
   await expect(page.getByRole('heading', { name: 'Выберите дату и время' })).toBeVisible();
   const calendar = page.getByRole('region', { name: 'Календарь доступности' });
   await expect(calendar).toBeVisible();
@@ -53,10 +53,32 @@ test('default quick meeting is bookable and additional meeting types remain avai
 
   await page.goto('/owner');
   const upcomingMeetings = page.getByRole('list', { name: 'Предстоящие встречи' });
-  await expect(upcomingMeetings.getByText('Быстрая встреча')).toBeVisible();
+  await expect(upcomingMeetings.getByText('Знакомство')).toBeVisible();
   await expect(upcomingMeetings.getByText('Алексей Гость')).toBeVisible();
   await expect(upcomingMeetings.getByText('guest@example.test')).toBeVisible();
   await expect(upcomingMeetings.getByText(/в 09:00 \(МСК\)/)).toBeVisible();
+});
+
+test('guest can book the default quick meeting', async ({ page }) => {
+  await page.goto('/booking');
+  await expect(page.getByRole('heading', { name: 'Быстрая встреча' })).toBeVisible();
+  await page.getByRole('button', { name: 'Выбрать время для Быстрая встреча' }).click();
+
+  const firstAvailableDate = page
+    .getByRole('button', { name: /доступно [1-9]\d* слотов/ })
+    .first();
+  await firstAvailableDate.click();
+  const firstAvailableTime = page.getByRole('button', { name: /^\d{2}:\d{2}$/ }).first();
+  await firstAvailableTime.click();
+  await page.getByLabel('Ваше имя').fill('Гость Быстрой встречи');
+  await page.getByLabel('Email').fill('quick-meeting-guest@example.test');
+  await page.getByRole('button', { name: 'Подтвердить встречу' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Встреча подтверждена' })).toBeVisible();
+  await page.goto('/owner');
+  const upcomingMeetings = page.getByRole('list', { name: 'Предстоящие встречи' });
+  await expect(upcomingMeetings.getByText('Быстрая встреча')).toBeVisible();
+  await expect(upcomingMeetings.getByText('Гость Быстрой встречи')).toBeVisible();
 });
 
 test('owner deletes a meeting type without removing its upcoming booking', async ({ page }) => {

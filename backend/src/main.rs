@@ -502,6 +502,27 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
+    async fn meeting_type_catalog(router: &Router) -> serde_json::Value {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/meeting-types")
+                    .body(Body::empty())
+                    .expect("request should be valid"),
+            )
+            .await
+            .expect("router should handle the request");
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("response body should be readable")
+            .to_bytes();
+        serde_json::from_slice(&body).expect("catalog should be JSON")
+    }
+
     async fn create_type(router: &Router, name: &str, duration_minutes: u32) -> String {
         let response = router
             .clone()
@@ -846,25 +867,7 @@ mod tests {
             })
         );
 
-        let catalog = router
-            .oneshot(
-                Request::builder()
-                    .uri("/api/meeting-types")
-                    .body(Body::empty())
-                    .expect("request should be valid"),
-            )
-            .await
-            .expect("router should handle the request");
-
-        assert_eq!(catalog.status(), StatusCode::OK);
-        let catalog_body = catalog
-            .into_body()
-            .collect()
-            .await
-            .expect("response body should be readable")
-            .to_bytes();
-        let catalog_types: serde_json::Value =
-            serde_json::from_slice(&catalog_body).expect("response should be valid JSON");
+        let catalog_types = meeting_type_catalog(&router).await;
         let catalog_types = catalog_types
             .as_array()
             .expect("catalog should be an array");
@@ -880,26 +883,7 @@ mod tests {
     #[tokio::test]
     async fn guest_catalog_starts_with_one_quick_meeting_and_repeated_reads_do_not_duplicate_it() {
         let router = app();
-        let response = router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/meeting-types")
-                    .body(Body::empty())
-                    .expect("request should be valid"),
-            )
-            .await
-            .expect("router should handle the request");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = response
-            .into_body()
-            .collect()
-            .await
-            .expect("response body should be readable")
-            .to_bytes();
-        let catalog: serde_json::Value =
-            serde_json::from_slice(&body).expect("response should be valid JSON");
+        let catalog = meeting_type_catalog(&router).await;
         let meeting_types = catalog.as_array().expect("catalog should be an array");
         assert_eq!(meeting_types.len(), 1);
         let quick_meeting = &meeting_types[0];
@@ -915,25 +899,7 @@ mod tests {
             .expect("meeting type should have an ID")
             .is_empty());
 
-        let repeated_catalog = router
-            .oneshot(
-                Request::builder()
-                    .uri("/api/meeting-types")
-                    .body(Body::empty())
-                    .expect("request should be valid"),
-            )
-            .await
-            .expect("router should handle the request");
-        let body = repeated_catalog
-            .into_body()
-            .collect()
-            .await
-            .expect("response body should be readable")
-            .to_bytes();
-        assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&body).expect("catalog should be JSON"),
-            catalog
-        );
+        assert_eq!(meeting_type_catalog(&router).await, catalog);
     }
 
     #[tokio::test]
@@ -951,24 +917,7 @@ mod tests {
             .to_bytes()
             .is_empty());
 
-        let catalog = router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/meeting-types")
-                    .body(Body::empty())
-                    .expect("request should be valid"),
-            )
-            .await
-            .expect("router should handle the request");
-        let body = catalog
-            .into_body()
-            .collect()
-            .await
-            .expect("response body should be readable")
-            .to_bytes();
-        let remaining_types: serde_json::Value =
-            serde_json::from_slice(&body).expect("catalog should be JSON");
+        let remaining_types = meeting_type_catalog(&router).await;
         assert_eq!(remaining_types.as_array().unwrap().len(), 1);
         assert_eq!(remaining_types[0]["name"], "Быстрая встреча");
 
@@ -997,24 +946,7 @@ mod tests {
     #[tokio::test]
     async fn deleting_the_default_type_does_not_restore_it_until_a_new_calendar_starts() {
         let router = app();
-        let catalog = router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/meeting-types")
-                    .body(Body::empty())
-                    .expect("request should be valid"),
-            )
-            .await
-            .expect("router should handle the request");
-        let body = catalog
-            .into_body()
-            .collect()
-            .await
-            .expect("response body should be readable")
-            .to_bytes();
-        let catalog: serde_json::Value =
-            serde_json::from_slice(&body).expect("catalog should be JSON");
+        let catalog = meeting_type_catalog(&router).await;
         let default_id = catalog[0]["id"]
             .as_str()
             .expect("default type should have an ID");
@@ -1025,45 +957,10 @@ mod tests {
         );
 
         for _ in 0..2 {
-            let response = router
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .uri("/api/meeting-types")
-                        .body(Body::empty())
-                        .expect("request should be valid"),
-                )
-                .await
-                .expect("router should handle the request");
-            let body = response
-                .into_body()
-                .collect()
-                .await
-                .expect("response body should be readable")
-                .to_bytes();
-            assert_eq!(
-                serde_json::from_slice::<serde_json::Value>(&body).expect("catalog should be JSON"),
-                serde_json::json!([])
-            );
+            assert_eq!(meeting_type_catalog(&router).await, serde_json::json!([]));
         }
 
-        let restarted_catalog = app()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/meeting-types")
-                    .body(Body::empty())
-                    .expect("request should be valid"),
-            )
-            .await
-            .expect("router should handle the request");
-        let body = restarted_catalog
-            .into_body()
-            .collect()
-            .await
-            .expect("response body should be readable")
-            .to_bytes();
-        let restarted_types: serde_json::Value =
-            serde_json::from_slice(&body).expect("catalog should be JSON");
+        let restarted_types = meeting_type_catalog(&app()).await;
         assert_eq!(restarted_types.as_array().unwrap().len(), 1);
         assert_eq!(restarted_types[0]["name"], "Быстрая встреча");
     }
