@@ -1,0 +1,293 @@
+openapi: 3.0.0
+info:
+  title: Calendar Booking API
+  version: 0.0.0
+tags:
+  - name: Meeting types
+  - name: Bookings
+paths:
+  /api/bookings:
+    get:
+      operationId: Bookings_listUpcoming
+      summary: Lists upcoming bookings for the calendar owner
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Booking'
+      tags:
+        - Bookings
+    post:
+      operationId: Bookings_create
+      summary: Books a free slot for a guest
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - Bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+  /api/health:
+    get:
+      operationId: health
+      summary: Checks API availability
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /api/meeting-types:
+    get:
+      operationId: MeetingTypes_list
+      summary: Lists meeting types available to guests
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeetingType'
+      tags:
+        - Meeting types
+    post:
+      operationId: MeetingTypes_create
+      summary: Creates a meeting type
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingType'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - Meeting types
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMeetingTypeRequest'
+  /api/meeting-types/{meetingTypeId}:
+    delete:
+      operationId: MeetingTypes_delete
+      summary: Deletes a meeting type while preserving existing bookings
+      parameters:
+        - name: meetingTypeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: 'There is no content to send for this request, but the headers may be useful. '
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - Meeting types
+  /api/meeting-types/{meetingTypeId}/availability:
+    get:
+      operationId: MeetingTypes_availability
+      summary: Lists available meeting times in the next 14 calendar dates
+      parameters:
+        - name: meetingTypeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityResponse'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      tags:
+        - Meeting types
+components:
+  schemas:
+    ApiError:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+    AvailabilityDay:
+      type: object
+      required:
+        - date
+        - availableTimes
+      properties:
+        date:
+          type: string
+          format: date
+        availableTimes:
+          type: array
+          items:
+            type: string
+    AvailabilityResponse:
+      type: object
+      required:
+        - meetingTypeId
+        - timezone
+        - days
+      properties:
+        meetingTypeId:
+          type: string
+        timezone:
+          type: string
+          enum:
+            - Europe/Moscow
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilityDay'
+    Booking:
+      type: object
+      required:
+        - id
+        - meetingTypeId
+        - meetingTypeName
+        - date
+        - startTime
+        - endTime
+        - guestName
+        - guestEmail
+      properties:
+        id:
+          type: string
+        meetingTypeId:
+          type: string
+        meetingTypeName:
+          type: string
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+        endTime:
+          type: string
+        guestName:
+          type: string
+        guestEmail:
+          type: string
+    CreateBookingRequest:
+      type: object
+      required:
+        - meetingTypeId
+        - date
+        - startTime
+        - guestName
+        - guestEmail
+      properties:
+        meetingTypeId:
+          type: string
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+        guestName:
+          type: string
+        guestEmail:
+          type: string
+    CreateMeetingTypeRequest:
+      type: object
+      required:
+        - name
+        - description
+        - durationMinutes
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+    MeetingType:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - durationMinutes
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        durationMinutes:
+          type: integer
+          format: int32
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+    variables: {}
