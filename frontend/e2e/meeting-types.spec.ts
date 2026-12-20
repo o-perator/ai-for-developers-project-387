@@ -1,14 +1,16 @@
 import { expect, test } from '@playwright/test';
 
-test('owner creates a meeting type and a guest can view it in the catalog', async ({ page }) => {
+test('default quick meeting is bookable and additional meeting types remain available', async ({
+  page,
+}) => {
   await page.goto('/booking');
-  await expect(page.getByRole('heading', { name: 'Каталог пока пуст' })).toBeVisible();
-  await expect(page.getByText('Владелец календаря ещё не добавил типы встреч.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Быстрая встреча' })).toBeVisible();
+  await expect(page.getByText('30 МИНУТ')).toBeVisible();
 
   await page.goto('/owner');
-  await expect(
-    page.getByText('Типов встреч пока нет. Создайте первый, чтобы он появился в каталоге гостя.'),
-  ).toBeVisible();
+  const meetingTypes = page.getByRole('list', { name: 'Созданные типы встреч' });
+  await expect(meetingTypes.getByRole('heading', { name: 'Быстрая встреча' })).toBeVisible();
+  await expect(meetingTypes.getByText('30 мин.', { exact: true })).toBeVisible();
   await expect(page.getByText('Предстоящих встреч пока нет.')).toBeVisible();
 
   await page.getByLabel('Название').fill('Знакомство');
@@ -18,14 +20,12 @@ test('owner creates a meeting type and a guest can view it in the catalog', asyn
 
   await expect(page.getByRole('heading', { name: 'Знакомство' })).toBeVisible();
   await expect(page.getByText('Коротко познакомиться и обсудить запрос.')).toBeVisible();
-  await expect(page.getByText('30 мин.', { exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Запись' }).click();
+  await page.goto('/booking');
+  await expect(page.getByRole('heading', { name: 'Быстрая встреча' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Знакомство' })).toBeVisible();
-  await expect(page.getByText('Коротко познакомиться и обсудить запрос.')).toBeVisible();
-  await expect(page.getByText('30 МИНУТ')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Выбрать время для Знакомство' }).click();
+  await page.getByRole('button', { name: 'Выбрать время для Быстрая встреча' }).click();
   await expect(page.getByRole('heading', { name: 'Выберите дату и время' })).toBeVisible();
   const calendar = page.getByRole('region', { name: 'Календарь доступности' });
   await expect(calendar).toBeVisible();
@@ -53,7 +53,7 @@ test('owner creates a meeting type and a guest can view it in the catalog', asyn
 
   await page.goto('/owner');
   const upcomingMeetings = page.getByRole('list', { name: 'Предстоящие встречи' });
-  await expect(upcomingMeetings.getByText('Знакомство')).toBeVisible();
+  await expect(upcomingMeetings.getByText('Быстрая встреча')).toBeVisible();
   await expect(upcomingMeetings.getByText('Алексей Гость')).toBeVisible();
   await expect(upcomingMeetings.getByText('guest@example.test')).toBeVisible();
   await expect(upcomingMeetings.getByText(/в 09:00 \(МСК\)/)).toBeVisible();
