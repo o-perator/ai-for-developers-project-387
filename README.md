@@ -73,6 +73,13 @@ Workflow [OpenCode task](.github/workflows/opencode.yml) запускает аг
 пушить ветку PR; по issue он создаёт ветку и открывает PR. Автоматического merge
 нет. PR из форков пропускаются.
 
+В репозитории установлены 27 стабильных skills Matt Pocock в
+[`.opencode/skills/`](.opencode/skills/). Вызовите их из комментария по ID,
+например `/oc @tdd Добавь тест для ...` или `/oc @grilling Помоги уточнить ...`.
+Для следующего раунда ответьте новым комментарием `/oc <ответ>` — агент прочитает
+обсуждение целиком. Источник и лицензия зафиксированы в
+[`third_party/mattpocock-skills/`](third_party/mattpocock-skills/).
+
 Для записи веток и создания PR добавьте secret `AGENT_GITHUB_TOKEN`: fine-grained
 PAT, ограниченный этим репозиторием и правами **Contents: read/write** и
 **Pull requests: read/write**. Не выдавайте ему права на Actions или Workflows.
