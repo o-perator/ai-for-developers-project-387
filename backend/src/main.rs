@@ -86,13 +86,33 @@ struct Booking {
     end_minutes: u32,
 }
 
-#[derive(Default)]
 struct CalendarData {
     meeting_types: Vec<MeetingType>,
     bookings: Vec<Booking>,
 }
 
+impl Default for CalendarData {
+    fn default() -> Self {
+        Self {
+            meeting_types: vec![MeetingType {
+                id: next_meeting_type_id(),
+                name: "Быстрая встреча".to_owned(),
+                description: "Короткий созвон для обсуждения вашего вопроса.".to_owned(),
+                duration_minutes: 60,
+            }],
+            bookings: Vec::new(),
+        }
+    }
+}
+
 type Calendar = Arc<RwLock<CalendarData>>;
+
+fn next_meeting_type_id() -> String {
+    format!(
+        "meeting-type-{}",
+        NEXT_MEETING_TYPE_ID.fetch_add(1, Ordering::Relaxed)
+    )
+}
 
 async fn health() -> Json<HealthResponse> {
     Json(HealthResponse { status: "ok" })
@@ -137,10 +157,7 @@ async fn create_meeting_type(
     }
 
     let meeting_type = MeetingType {
-        id: format!(
-            "meeting-type-{}",
-            NEXT_MEETING_TYPE_ID.fetch_add(1, Ordering::Relaxed)
-        ),
+        id: next_meeting_type_id(),
         name: request.name,
         description: request.description,
         duration_minutes: request.duration_minutes,
@@ -484,6 +501,27 @@ mod tests {
     use chrono_tz::Europe::Moscow;
     use http_body_util::BodyExt;
     use tower::ServiceExt;
+
+    async fn meeting_type_catalog(router: &Router) -> serde_json::Value {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/meeting-types")
+                    .body(Body::empty())
+                    .expect("request should be valid"),
+            )
+            .await
+            .expect("router should handle the request");
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("response body should be readable")
+            .to_bytes();
+        serde_json::from_slice(&body).expect("catalog should be JSON")
+    }
 
     async fn create_type(router: &Router, name: &str, duration_minutes: u32) -> String {
         let response = router
@@ -829,50 +867,99 @@ mod tests {
             })
         );
 
-        let catalog = router
+        let catalog_types = meeting_type_catalog(&router).await;
+        let catalog_types = catalog_types
+            .as_array()
+            .expect("catalog should be an array");
+        assert_eq!(catalog_types.len(), 2);
+        assert!(catalog_types.contains(&created_type));
+        let quick_call = catalog_types
+            .iter()
+            .find(|meeting_type| meeting_type["name"] == "Быстрая встреча")
+            .expect("the default type should remain in the catalog");
+        assert_eq!(quick_call["durationMinutes"], 60);
+        assert_ne!(quick_call["id"], created_type["id"]);
+    }
+
+    #[tokio::test]
+    async fn guest_catalog_starts_with_one_quick_call_and_repeated_reads_do_not_duplicate_it() {
+        let router = app();
+        let catalog = meeting_type_catalog(&router).await;
+        let meeting_types = catalog.as_array().expect("catalog should be an array");
+        assert_eq!(meeting_types.len(), 1);
+        let quick_call = &meeting_types[0];
+        assert_eq!(quick_call["name"], "Быстрая встреча");
+        assert_eq!(quick_call["durationMinutes"], 60);
+        assert!(!quick_call["description"]
+            .as_str()
+            .expect("description should be a string")
+            .trim()
+            .is_empty());
+        assert!(!quick_call["id"]
+            .as_str()
+            .expect("meeting type should have an ID")
+            .is_empty());
+
+        assert_eq!(meeting_type_catalog(&router).await, catalog);
+    }
+
+    #[tokio::test]
+    async fn default_quick_call_is_available_for_60_minutes_up_to_the_workday_end() {
+        let router = app();
+        let catalog = meeting_type_catalog(&router).await;
+        let meeting_type_id = catalog[0]["id"]
+            .as_str()
+            .expect("default type should have an ID")
+            .to_owned();
+        let date = next_weekday();
+
+        let availability = router
+            .clone()
             .oneshot(
                 Request::builder()
-                    .uri("/api/meeting-types")
+                    .uri(format!("/api/meeting-types/{meeting_type_id}/availability"))
                     .body(Body::empty())
                     .expect("request should be valid"),
             )
             .await
             .expect("router should handle the request");
-
-        assert_eq!(catalog.status(), StatusCode::OK);
-        let catalog_body = catalog
+        assert_eq!(availability.status(), StatusCode::OK);
+        let body = availability
             .into_body()
             .collect()
             .await
             .expect("response body should be readable")
             .to_bytes();
-        let catalog_types: serde_json::Value =
-            serde_json::from_slice(&catalog_body).expect("response should be valid JSON");
-        assert_eq!(catalog_types, serde_json::json!([created_type]));
-    }
+        let availability: serde_json::Value =
+            serde_json::from_slice(&body).expect("availability should be JSON");
+        assert_eq!(availability["meetingTypeId"], meeting_type_id);
+        let day = availability["days"]
+            .as_array()
+            .expect("availability should contain days")
+            .iter()
+            .find(|day| day["date"] == date)
+            .expect("requested weekday should be in the availability window");
+        let slots = day["availableTimes"]
+            .as_array()
+            .expect("available times should be an array");
+        assert_eq!(slots.last().and_then(|slot| slot.as_str()), Some("17:00"));
+        assert!(!slots.iter().any(|slot| slot == "17:30"));
+        assert!(!slots.iter().any(|slot| slot == "18:00"));
 
-    #[tokio::test]
-    async fn guest_catalog_is_empty_before_any_meeting_types_are_created() {
-        let response = app()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/meeting-types")
-                    .body(Body::empty())
-                    .expect("request should be valid"),
-            )
-            .await
-            .expect("router should handle the request");
-
-        assert_eq!(response.status(), StatusCode::OK);
+        let response = book(&router, &meeting_type_id, &date, "17:00").await;
+        assert_eq!(response.status(), StatusCode::CREATED);
         let body = response
             .into_body()
             .collect()
             .await
             .expect("response body should be readable")
             .to_bytes();
-        let catalog: serde_json::Value =
-            serde_json::from_slice(&body).expect("response should be valid JSON");
-        assert_eq!(catalog, serde_json::json!([]));
+        let booking: serde_json::Value =
+            serde_json::from_slice(&body).expect("booking response should be JSON");
+        assert_eq!(booking["meetingTypeId"], meeting_type_id);
+        assert_eq!(booking["meetingTypeName"], "Быстрая встреча");
+        assert_eq!(booking["startTime"], "17:00");
+        assert_eq!(booking["endTime"], "18:00");
     }
 
     #[tokio::test]
@@ -890,26 +977,12 @@ mod tests {
             .to_bytes()
             .is_empty());
 
-        let catalog = router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/meeting-types")
-                    .body(Body::empty())
-                    .expect("request should be valid"),
-            )
-            .await
-            .expect("router should handle the request");
-        let body = catalog
-            .into_body()
-            .collect()
-            .await
-            .expect("response body should be readable")
-            .to_bytes();
-        assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&body).expect("catalog should be JSON"),
-            serde_json::json!([])
-        );
+        let remaining_types = meeting_type_catalog(&router).await;
+        let remaining_types = remaining_types
+            .as_array()
+            .expect("catalog should be an array");
+        assert_eq!(remaining_types.len(), 1);
+        assert_eq!(remaining_types[0]["name"], "Быстрая встреча");
 
         assert_eq!(
             router
@@ -931,6 +1004,46 @@ mod tests {
                 .status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[tokio::test]
+    async fn deleting_the_default_type_does_not_restore_it_until_a_new_calendar_starts() {
+        let router = app();
+        let additional_type_id = create_type(&router, "Дополнительная встреча", 30).await;
+        let catalog = meeting_type_catalog(&router).await;
+        let default_type = catalog
+            .as_array()
+            .expect("catalog should be an array")
+            .iter()
+            .find(|meeting_type| meeting_type["name"] == "Быстрая встреча")
+            .expect("the default type should exist");
+        let default_id = default_type["id"]
+            .as_str()
+            .expect("default type should have an ID")
+            .to_owned();
+
+        assert_eq!(
+            delete_type(&router, &default_id).await.status(),
+            StatusCode::NO_CONTENT
+        );
+
+        for _ in 0..2 {
+            let remaining_types = meeting_type_catalog(&router).await;
+            let remaining_types = remaining_types
+                .as_array()
+                .expect("catalog should be an array");
+            assert_eq!(remaining_types.len(), 1);
+            assert_eq!(remaining_types[0]["id"], additional_type_id);
+        }
+
+        let restarted_types = meeting_type_catalog(&app()).await;
+        let restarted_types = restarted_types
+            .as_array()
+            .expect("catalog should be an array");
+        assert_eq!(restarted_types.len(), 1);
+        assert_eq!(restarted_types[0]["name"], "Быстрая встреча");
+        assert_eq!(restarted_types[0]["durationMinutes"], 60);
+        assert_ne!(restarted_types[0]["id"], additional_type_id);
     }
 
     #[tokio::test]
