@@ -98,7 +98,7 @@ impl Default for CalendarData {
                 id: next_meeting_type_id(),
                 name: "Быстрая встреча".to_owned(),
                 description: "Короткий созвон для обсуждения вашего вопроса.".to_owned(),
-                duration_minutes: 30,
+                duration_minutes: 60,
             }],
             bookings: Vec::new(),
         }
@@ -877,7 +877,7 @@ mod tests {
             .iter()
             .find(|meeting_type| meeting_type["name"] == "Быстрая встреча")
             .expect("the default type should remain in the catalog");
-        assert_eq!(quick_call["durationMinutes"], 30);
+        assert_eq!(quick_call["durationMinutes"], 60);
         assert_ne!(quick_call["id"], created_type["id"]);
     }
 
@@ -889,7 +889,7 @@ mod tests {
         assert_eq!(meeting_types.len(), 1);
         let quick_call = &meeting_types[0];
         assert_eq!(quick_call["name"], "Быстрая встреча");
-        assert_eq!(quick_call["durationMinutes"], 30);
+        assert_eq!(quick_call["durationMinutes"], 60);
         assert!(!quick_call["description"]
             .as_str()
             .expect("description should be a string")
@@ -904,7 +904,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn default_quick_call_is_available_for_30_minutes_up_to_the_workday_end() {
+    async fn default_quick_call_is_available_for_60_minutes_up_to_the_workday_end() {
         let router = app();
         let catalog = meeting_type_catalog(&router).await;
         let meeting_type_id = catalog[0]["id"]
@@ -942,10 +942,11 @@ mod tests {
         let slots = day["availableTimes"]
             .as_array()
             .expect("available times should be an array");
-        assert_eq!(slots.last().and_then(|slot| slot.as_str()), Some("17:30"));
+        assert_eq!(slots.last().and_then(|slot| slot.as_str()), Some("17:00"));
+        assert!(!slots.iter().any(|slot| slot == "17:30"));
         assert!(!slots.iter().any(|slot| slot == "18:00"));
 
-        let response = book(&router, &meeting_type_id, &date, "17:30").await;
+        let response = book(&router, &meeting_type_id, &date, "17:00").await;
         assert_eq!(response.status(), StatusCode::CREATED);
         let body = response
             .into_body()
@@ -957,7 +958,7 @@ mod tests {
             serde_json::from_slice(&body).expect("booking response should be JSON");
         assert_eq!(booking["meetingTypeId"], meeting_type_id);
         assert_eq!(booking["meetingTypeName"], "Быстрая встреча");
-        assert_eq!(booking["startTime"], "17:30");
+        assert_eq!(booking["startTime"], "17:00");
         assert_eq!(booking["endTime"], "18:00");
     }
 
@@ -1041,7 +1042,7 @@ mod tests {
             .expect("catalog should be an array");
         assert_eq!(restarted_types.len(), 1);
         assert_eq!(restarted_types[0]["name"], "Быстрая встреча");
-        assert_eq!(restarted_types[0]["durationMinutes"], 30);
+        assert_eq!(restarted_types[0]["durationMinutes"], 60);
         assert_ne!(restarted_types[0]["id"], additional_type_id);
     }
 
