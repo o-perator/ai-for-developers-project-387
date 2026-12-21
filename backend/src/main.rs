@@ -96,7 +96,7 @@ impl Default for CalendarData {
         Self {
             meeting_types: vec![MeetingType {
                 id: next_meeting_type_id(),
-                name: "Быстрый созвон".to_owned(),
+                name: "Быстрая встреча".to_owned(),
                 description: "Короткий созвон для обсуждения вашего вопроса.".to_owned(),
                 duration_minutes: 30,
             }],
@@ -875,7 +875,7 @@ mod tests {
         assert!(catalog_types.contains(&created_type));
         let quick_call = catalog_types
             .iter()
-            .find(|meeting_type| meeting_type["name"] == "Быстрый созвон")
+            .find(|meeting_type| meeting_type["name"] == "Быстрая встреча")
             .expect("the default type should remain in the catalog");
         assert_eq!(quick_call["durationMinutes"], 30);
         assert_ne!(quick_call["id"], created_type["id"]);
@@ -888,7 +888,7 @@ mod tests {
         let meeting_types = catalog.as_array().expect("catalog should be an array");
         assert_eq!(meeting_types.len(), 1);
         let quick_call = &meeting_types[0];
-        assert_eq!(quick_call["name"], "Быстрый созвон");
+        assert_eq!(quick_call["name"], "Быстрая встреча");
         assert_eq!(quick_call["durationMinutes"], 30);
         assert!(!quick_call["description"]
             .as_str()
@@ -956,7 +956,7 @@ mod tests {
         let booking: serde_json::Value =
             serde_json::from_slice(&body).expect("booking response should be JSON");
         assert_eq!(booking["meetingTypeId"], meeting_type_id);
-        assert_eq!(booking["meetingTypeName"], "Быстрый созвон");
+        assert_eq!(booking["meetingTypeName"], "Быстрая встреча");
         assert_eq!(booking["startTime"], "17:30");
         assert_eq!(booking["endTime"], "18:00");
     }
@@ -981,7 +981,7 @@ mod tests {
             .as_array()
             .expect("catalog should be an array");
         assert_eq!(remaining_types.len(), 1);
-        assert_eq!(remaining_types[0]["name"], "Быстрый созвон");
+        assert_eq!(remaining_types[0]["name"], "Быстрая встреча");
 
         assert_eq!(
             router
@@ -1014,7 +1014,7 @@ mod tests {
             .as_array()
             .expect("catalog should be an array")
             .iter()
-            .find(|meeting_type| meeting_type["name"] == "Быстрый созвон")
+            .find(|meeting_type| meeting_type["name"] == "Быстрая встреча")
             .expect("the default type should exist");
         let default_id = default_type["id"]
             .as_str()
@@ -1040,7 +1040,7 @@ mod tests {
             .as_array()
             .expect("catalog should be an array");
         assert_eq!(restarted_types.len(), 1);
-        assert_eq!(restarted_types[0]["name"], "Быстрый созвон");
+        assert_eq!(restarted_types[0]["name"], "Быстрая встреча");
         assert_eq!(restarted_types[0]["durationMinutes"], 30);
         assert_ne!(restarted_types[0]["id"], additional_type_id);
     }

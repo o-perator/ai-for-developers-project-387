@@ -6,15 +6,15 @@ test('owner creates a meeting type and a guest can view and book it alongside th
   await page.goto('/booking');
   const quickCallCard = page
     .locator('[data-slot="card"]')
-    .filter({ has: page.getByRole('heading', { name: 'Быстрый созвон' }) });
-  await expect(quickCallCard.getByRole('heading', { name: 'Быстрый созвон' })).toBeVisible();
+    .filter({ has: page.getByRole('heading', { name: 'Быстрая встреча' }) });
+  await expect(quickCallCard.getByRole('heading', { name: 'Быстрая встреча' })).toBeVisible();
   await expect(quickCallCard.getByText('30 МИНУТ')).toBeVisible();
 
   await page.goto('/owner');
   const meetingTypes = page.getByRole('list', { name: 'Созданные типы встреч' });
   const quickCallOwnerItem = meetingTypes
     .getByRole('listitem')
-    .filter({ has: page.getByRole('heading', { name: 'Быстрый созвон' }) });
+    .filter({ has: page.getByRole('heading', { name: 'Быстрая встреча' }) });
   await expect(quickCallOwnerItem).toBeVisible();
   await expect(quickCallOwnerItem.getByText('30 мин.', { exact: true })).toBeVisible();
   await expect(page.getByText('Предстоящих встреч пока нет.')).toBeVisible();
@@ -32,7 +32,7 @@ test('owner creates a meeting type and a guest can view and book it alongside th
   await expect(acquaintanceOwnerItem.getByText('30 мин.', { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Запись' }).click();
-  await expect(page.getByRole('heading', { name: 'Быстрый созвон' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Быстрая встреча' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Знакомство' })).toBeVisible();
   const acquaintanceCard = page
     .locator('[data-slot="card"]')
@@ -78,11 +78,11 @@ test('guest can view and book the default quick call', async ({ page }) => {
   await page.goto('/booking');
   const quickCallCard = page
     .locator('[data-slot="card"]')
-    .filter({ has: page.getByRole('heading', { name: 'Быстрый созвон' }) });
-  await expect(quickCallCard.getByRole('heading', { name: 'Быстрый созвон' })).toBeVisible();
+    .filter({ has: page.getByRole('heading', { name: 'Быстрая встреча' }) });
+  await expect(quickCallCard.getByRole('heading', { name: 'Быстрая встреча' })).toBeVisible();
   await expect(quickCallCard.getByText('30 МИНУТ')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Выбрать время для Быстрый созвон' }).click();
+  await page.getByRole('button', { name: 'Выбрать время для Быстрая встреча' }).click();
   await expect(page.getByRole('heading', { name: 'Выберите дату и время' })).toBeVisible();
   const calendar = page.getByRole('region', { name: 'Календарь доступности' });
   await expect(calendar).toBeVisible();
@@ -94,15 +94,15 @@ test('guest can view and book the default quick call', async ({ page }) => {
   await firstAvailableDate.click();
   const firstAvailableTime = page.getByRole('button', { name: /^\d{2}:\d{2}$/ }).first();
   await firstAvailableTime.click();
-  await page.getByLabel('Ваше имя').fill('Гость Быстрого созвона');
+  await page.getByLabel('Ваше имя').fill('Гость Быстрой встречи');
   await page.getByLabel('Email').fill('quick-call-guest@example.test');
   await page.getByRole('button', { name: 'Подтвердить встречу' }).click();
 
   await expect(page.getByRole('heading', { name: 'Встреча подтверждена' })).toBeVisible();
   await page.goto('/owner');
   const upcomingMeetings = page.getByRole('list', { name: 'Предстоящие встречи' });
-  await expect(upcomingMeetings.getByText('Быстрый созвон')).toBeVisible();
-  await expect(upcomingMeetings.getByText('Гость Быстрого созвона')).toBeVisible();
+  await expect(upcomingMeetings.getByText('Быстрая встреча')).toBeVisible();
+  await expect(upcomingMeetings.getByText('Гость Быстрой встречи')).toBeVisible();
 });
 
 test('owner deletes a meeting type without removing its upcoming booking', async ({ page }) => {
