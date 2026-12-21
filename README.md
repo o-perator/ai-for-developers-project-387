@@ -60,9 +60,24 @@ approve, merge и публикация комментариев агенту з�
 
 Добавьте GitHub Actions secret `OPENCODE_API_KEY` с ключом OpenCode и переменную
 репозитория `AGENT_USERS`: **Settings → Secrets and variables → Actions**.
+`AGENT_USERS` — JSON-массив доверенных GitHub-логинов, например `["o-perator"]`.
 Без ключа или списка авторов ревью не запускается. Не добавляйте в список
 непроверенных пользователей: каждый запуск использует API и может тарифицироваться.
 Секреты недоступны для PR из форков; такие изменения нужно ревьюить отдельно.
+
+## Задачи через `/oc`
+
+Workflow [OpenCode task](.github/workflows/opencode.yml) запускает агента по
+комментарию, начинающемуся с `/oc` или `/opencode`, в issue или PR. Команду могут
+вызывать только логины из `AGENT_USERS`. Агент может менять код, коммитить и
+пушить ветку PR; по issue он создаёт ветку и открывает PR. Автоматического merge
+нет. PR из форков пропускаются.
+
+Для записи веток и создания PR добавьте secret `AGENT_GITHUB_TOKEN`: fine-grained
+PAT, ограниченный этим репозиторием и правами **Contents: read/write** и
+**Pull requests: read/write**. Не выдавайте ему права на Actions или Workflows.
+Ответы на комментарии публикуются через `GITHUB_TOKEN`; отдельный PAT используется
+для push и создания PR, чтобы эти события запускали CI и авторевью.
 
 Шаблон [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)
 просит описать проверки, риск и воздействие, а также способ отката.
